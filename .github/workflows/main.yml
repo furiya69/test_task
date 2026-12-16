@@ -1,0 +1,53 @@
+name: Verify Embedded Test
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  verify-task1-and-task2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          pip install -r requirements.txt
+          python3 - << 'EOF'
+          import sys
+          sys.path.insert(0, "task1_gps")
+          import parser
+          out = parser.pars_gpgga("$GPGGA,123519.487,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*42")
+          print("Task 1 output:", out)
+          assert out == "GPS: 48.1173° N, 11.5167° E | Супутники: 8"
+          assert parser.pars_gpgga("broken_line") is None
+          EOF
+          python3 -m py_compile task1_gps/parser.py task1_gps/gps_reader.py task2_video/video.py
+
+  verify-task3-ros2:
+    runs-on: ubuntu-latest
+    container:
+      image: ros:humble-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y python3-serial socat
+      - shell: bash
+        run: |
+          set -e
+          source /opt/ros/humble/setup.bash
+          cd task3_ros2
+          colcon build
+          source install/setup.bash
+          socat -d -d pty,raw,echo=0,link=/tmp/ttyV0 pty,raw,echo=0,link=/tmp/ttyV1 &
+          SOCAT_PID=$!
+          sleep 1
+          ros2 run gps_uart_pkg gps_node --ros-args -p port:=/tmp/ttyV0 &
+          NODE_PID=$!
+          sleep 2
+          (for i in 1 2 3 4 5; do echo '$GPGGA,123519.487,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*42' > /tmp/ttyV1; sleep 0.5; done) &
+          OUTPUT=$(timeout 10 ros2 topic echo /gps_position --once)
+          echo "$OUTPUT"
+          kill $NODE_PID $SOCAT_PID 2>/dev/null || true
+          echo "$OUTPUT" | grep -q "GPS: 48.1173° N, 11.5167° E | Супутники: 8"
