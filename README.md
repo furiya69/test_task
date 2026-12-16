@@ -1,4 +1,4 @@
-# Embedded Test Assignment
+# Task Test
 
 ## Залежності (для завдань 1 і 2)
 ```bash
