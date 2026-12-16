@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.vscode/
+.venv/
+venv/
+task3_ros2/build/
+task3_ros2/install/
+task3_ros2/log/
